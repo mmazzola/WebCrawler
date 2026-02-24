@@ -1,0 +1,33 @@
+services:
+  - type: worker
+    name: museum-jobs-crawler
+    env: docker
+    plan: starter
+    autoDeploy: true
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    envVars:
+      - key: CHECK_INTERVAL_HOURS
+        value: "6"
+      - key: STATE_DIR
+        value: /data
+      - key: DISABLE_EMAIL
+        value: "false"
+      - key: TO_EMAIL
+        value: alessandra.becattini@gmail.com
+      - key: FROM_EMAIL
+        value: onboarding@resend.dev
+      - key: RESEND_API_KEY
+        sync: false
+      - key: DISABLE_HEADLESS
+        value: "false"
+      - key: LINKEDIN_MAX_PAGES_FIRST_RUN
+        value: "6"
+      - key: LINKEDIN_MAX_PAGES_NORMAL
+        value: "3"
+      - key: LINKEDIN_CONSECUTIVE_SEEN_THRESHOLD
+        value: "12"
+    disk:
+      name: crawler-state
+      mountPath: /data
+      sizeGB: 1

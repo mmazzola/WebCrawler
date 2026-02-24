@@ -1,0 +1,9 @@
+.git
+.idea
+.vscode
+target
+out
+*.iml
+*.log
+seen_jobs.json
+crawled_sites.json
