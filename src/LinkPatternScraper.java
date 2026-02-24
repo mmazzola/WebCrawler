@@ -103,7 +103,7 @@ public final class LinkPatternScraper implements SiteScraper {
 
             if (!JobFilters.matches(context.keywords(), context.excludeKeywords(), title, "")) continue;
 
-            String id = JobFilters.legacyIdForDedup(title, href);
+            String id = JobFilters.legacyIdForDedup("url", href);
             if (context.seenJobIds().contains(id)) continue;
 
             acceptedUrls.add(href);

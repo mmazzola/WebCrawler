@@ -1,6 +1,7 @@
 import org.jsoup.nodes.Element;
 
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -20,6 +21,12 @@ public final class LinkUtils {
     // Rough but practical: grab first quoted http(s) URL or a relative path starting with /
     private static final Pattern QUOTED_URL = Pattern.compile("['\"](https?://[^'\"]+|/[^'\"]+)['\"]");
     private static final Pattern LINKEDIN_JOB_ID = Pattern.compile("/jobs/view/(?:[^/?#]*-)?(\\d{6,})(?:/)?$");
+    private static final List<String> TRACKING_QUERY_PREFIXES = List.of(
+            "utm_"
+    );
+    private static final List<String> TRACKING_QUERY_KEYS = List.of(
+            "source", "filter", "trackingid", "refid", "lipi", "lici", "ebp", "tsid", "trk", "gh_jid"
+    );
 
     public static String extractNavigableUrl(Element link, String baseUri) {
         if (link == null) return "";
@@ -50,6 +57,7 @@ public final class LinkUtils {
             URI uri = URI.create(value);
             String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
             String path = uri.getPath() == null ? "" : uri.getPath();
+            String scheme = uri.getScheme() == null ? "https" : uri.getScheme();
 
             if (host.endsWith("linkedin.com")) {
                 Matcher m = LINKEDIN_JOB_ID.matcher(path);
@@ -59,10 +67,57 @@ public final class LinkUtils {
                 return path.isBlank() ? value : "https://www.linkedin.com" + path;
             }
 
-            return value;
+            boolean stripAllQueryForHost =
+                    host.endsWith("reed.co.uk")
+                            || host.endsWith("totaljobs.com")
+                            || host.endsWith("caterer.com")
+                            || host.endsWith("charityjob.co.uk")
+                            || host.endsWith("jobs.nhs.uk")
+                            || host.endsWith("nationalmuseums.org.uk");
+
+            String normalizedPath = normalizePath(path);
+            if (stripAllQueryForHost) {
+                return scheme + "://" + host + normalizedPath;
+            }
+
+            String query = uri.getQuery();
+            if (query == null || query.isBlank()) {
+                return scheme + "://" + host + normalizedPath;
+            }
+
+            String cleanedQuery = cleanQuery(query);
+            if (cleanedQuery.isEmpty()) {
+                return scheme + "://" + host + normalizedPath;
+            }
+            return scheme + "://" + host + normalizedPath + "?" + cleanedQuery;
         } catch (Exception e) {
             return value;
         }
+    }
+
+    private static String normalizePath(String path) {
+        if (path == null || path.isBlank()) return "/";
+        String p = path.replaceAll("/{2,}", "/");
+        if (p.length() > 1 && p.endsWith("/")) p = p.substring(0, p.length() - 1);
+        return p;
+    }
+
+    private static String cleanQuery(String query) {
+        String[] parts = query.split("&");
+        List<String> kept = new ArrayList<>();
+        for (String part : parts) {
+            if (part == null || part.isBlank()) continue;
+            String[] kv = part.split("=", 2);
+            String rawKey = kv[0];
+            if (rawKey == null || rawKey.isBlank()) continue;
+            String key = rawKey.toLowerCase(Locale.ROOT);
+            boolean isTracking = TRACKING_QUERY_KEYS.contains(key)
+                    || TRACKING_QUERY_PREFIXES.stream().anyMatch(key::startsWith);
+            if (isTracking) continue;
+
+            kept.add(part);
+        }
+        return String.join("&", kept);
     }
 
     private static String extractUrlFromOnclick(String onclick) {

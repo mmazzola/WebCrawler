@@ -36,6 +36,7 @@ public final class CrawlEngine {
 
     public CrawlReport runOnce(CrawlState state) {
         Map<String, JobPosting> allNewJobs = new LinkedHashMap<>();
+        Set<String> allRunUrls = new java.util.HashSet<>();
 
         List<String> okSites = new ArrayList<>();
         List<String> emptySites = new ArrayList<>();
@@ -75,6 +76,11 @@ public final class CrawlEngine {
                             contextualized.description(),
                             contextualized.url()
                     )) {
+                        continue;
+                    }
+
+                    String normalizedUrl = LinkUtils.normalizeJobUrl(contextualized.url());
+                    if (!normalizedUrl.isBlank() && !allRunUrls.add(normalizedUrl)) {
                         continue;
                     }
 

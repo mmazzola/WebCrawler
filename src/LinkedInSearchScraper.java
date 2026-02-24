@@ -80,7 +80,7 @@ public final class LinkedInSearchScraper implements SiteScraper {
                 if (!JobFilters.matches(context.keywords(), context.excludeKeywords(), title, "")) continue;
 
                 matchesOnPage++;
-                String id = JobFilters.legacyIdForDedup(title, href);
+                String id = JobFilters.legacyIdForDedup("url", href);
                 if (!context.firstRun()) {
                     if (context.seenJobIds().contains(id)) {
                         consecutiveSeen++;
