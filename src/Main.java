@@ -8,6 +8,8 @@ public class Main {
     private static final Path CRAWLED_SITES_FILE = resolveStateFile("crawled_sites.json");
     private static final String USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36";
     private static final int DEFAULT_CHECK_INTERVAL_HOURS = 24;
+    private static final boolean VERBOSE_LOGS = Booleans.parseBoolean(Env.get("VERBOSE_LOGS", "false"));
+    private static final boolean LOG_JOB_DETAILS = Booleans.parseBoolean(Env.get("LOG_JOB_DETAILS", "false"));
     
     public static void main(String[] args) {
         // Handle command line arguments
@@ -106,16 +108,16 @@ public class Main {
 
             // Report summary
             System.out.println("\n--- Site Scraping Summary ---");
-            System.out.println("✅ Working sites (" + museumReport.okSites().size() + "): " + String.join(", ", museumReport.okSites()));
-            System.out.println("⚪ No matching jobs (" + museumReport.emptySites().size() + "): " + String.join(", ", museumReport.emptySites()));
-            System.out.println("❌ Failed sites (" + museumReport.failedSites().size() + "): " + String.join(", ", museumReport.failedSites()));
+            System.out.println("✅ Working sites (" + museumReport.okSites().size() + "): " + summarizeList(museumReport.okSites(), 8));
+            System.out.println("⚪ No matching jobs (" + museumReport.emptySites().size() + "): " + summarizeList(museumReport.emptySites(), 8));
+            System.out.println("❌ Failed sites (" + museumReport.failedSites().size() + "): " + summarizeList(museumReport.failedSites(), 5));
 
             System.out.println("\nTotal unique new museum jobs: " + museumReport.newJobs().size());
 
             CompanyPrioritizer prioritizer = new CompanyPrioritizer(Sites.PRIORITY_COMPANIES);
             var museumGroupedJobs = prioritizer.groupAndSortByCompany(museumReport.newJobs());
 
-            if (!museumReport.newJobs().isEmpty()) {
+            if (LOG_JOB_DETAILS && !museumReport.newJobs().isEmpty()) {
                 System.out.println("\n--- New Jobs (by Company) ---");
                 for (var entry : museumGroupedJobs.entrySet()) {
                     String company = entry.getKey();
@@ -147,12 +149,12 @@ public class Main {
 
             System.out.println("\n--- Roles in different sectors ---");
             System.out.println("Sources checked: " + (altReport.okSites().size() + altReport.emptySites().size() + altReport.failedSites().size()));
-            System.out.println("✅ Working sources (" + altReport.okSites().size() + "): " + String.join(", ", altReport.okSites()));
-            System.out.println("⚪ No matching roles (" + altReport.emptySites().size() + "): " + String.join(", ", altReport.emptySites()));
-            System.out.println("❌ Failed sources (" + altReport.failedSites().size() + "): " + String.join(", ", altReport.failedSites()));
+            System.out.println("✅ Working sources (" + altReport.okSites().size() + "): " + summarizeList(altReport.okSites(), 8));
+            System.out.println("⚪ No matching roles (" + altReport.emptySites().size() + "): " + summarizeList(altReport.emptySites(), 8));
+            System.out.println("❌ Failed sources (" + altReport.failedSites().size() + "): " + summarizeList(altReport.failedSites(), 5));
             System.out.println("Total unique new roles (other sectors): " + altReport.newJobs().size());
 
-            if (!altReport.newJobs().isEmpty()) {
+            if (LOG_JOB_DETAILS && !altReport.newJobs().isEmpty()) {
                 System.out.println("\n--- New Roles (other sectors) ---");
                 for (var entry : altGroupedJobs.entrySet()) {
                     String company = entry.getKey();
@@ -174,9 +176,23 @@ public class Main {
 
             if (emailDisabled) {
                 System.out.println("📣 Email disabled (DISABLE_EMAIL=true)");
+            } else {
+                System.out.println("📧 Email config: apiKeyPresent=" + !apiKey.equals("re_xxx")
+                        + ", to=" + toEmail + ", from=" + fromEmail);
+            }
+
+            if (emailDisabled) {
+                // no-op
             } else if (!apiKey.equals("re_xxx") && !toEmail.isBlank() && (!museumGroupedJobs.isEmpty() || !altGroupedJobs.isEmpty())) {
-                EmailSender emailSender = new EmailSender(apiKey, fromEmail, prioritizer);
-                emailSender.sendJobDigest(toEmail, museumGroupedJobs, altGroupedJobs);
+                try {
+                    EmailSender emailSender = new EmailSender(apiKey, fromEmail, prioritizer);
+                    emailSender.sendJobDigest(toEmail, museumGroupedJobs, altGroupedJobs);
+                } catch (Exception e) {
+                    System.err.println("❌ Email send exception: " + e.getMessage());
+                    if (VERBOSE_LOGS) {
+                        e.printStackTrace();
+                    }
+                }
             } else if (!apiKey.equals("re_xxx") && !toEmail.isBlank()) {
                 System.out.println("No new jobs to send.");
             } else {
@@ -194,7 +210,11 @@ public class Main {
     private static void printBanner() {
         System.out.println("🔍 Museum Jobs Crawler starting...");
         System.out.println("Sources: Arts Jobs UK, National Museums UK (London), museum career pages");
-        System.out.println("Keywords: " + String.join(", ", Sites.KEYWORDS));
+        if (VERBOSE_LOGS) {
+            System.out.println("Keywords: " + String.join(", ", Sites.KEYWORDS));
+        } else {
+            System.out.println("Keywords configured: " + Sites.KEYWORDS.size());
+        }
         System.out.println("Checking every " + Env.getInt("CHECK_INTERVAL_HOURS", DEFAULT_CHECK_INTERVAL_HOURS) + " hours");
         System.out.println();
     }
@@ -220,6 +240,8 @@ public class Main {
         System.out.println("  RESEND_API_KEY, FROM_EMAIL, TO_EMAIL (email alerts)");
         System.out.println("  DISABLE_EMAIL=true (print logs only, never email)");
         System.out.println("  DISABLE_HEADLESS=true (skip Playwright/Chromium sites)");
+        System.out.println("  VERBOSE_LOGS=true (enable detailed page-level logs)");
+        System.out.println("  LOG_JOB_DETAILS=true (print every found job to logs)");
     }
 
     private static void reset() {
@@ -239,6 +261,12 @@ public class Main {
             dir = Path.of(".");
         }
         return dir.resolve(fileName);
+    }
+
+    private static String summarizeList(java.util.List<String> items, int maxItems) {
+        if (items == null || items.isEmpty()) return "-";
+        if (items.size() <= maxItems) return String.join(", ", items);
+        return String.join(", ", items.subList(0, maxItems)) + " ... +" + (items.size() - maxItems) + " more";
     }
 
 }

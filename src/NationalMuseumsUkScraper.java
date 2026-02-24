@@ -19,6 +19,7 @@ public final class NationalMuseumsUkScraper implements SiteScraper {
     private static final int CONSECUTIVE_SEEN_THRESHOLD = 10;
     private static final int MAX_PAGES_FIRST_RUN = 50;
     private static final int MAX_PAGES_NORMAL = 10;
+    private static final boolean VERBOSE_LOGS = Booleans.parseBoolean(Env.get("VERBOSE_LOGS", "false"));
 
     private final String baseUrl;
 
@@ -46,11 +47,11 @@ public final class NationalMuseumsUkScraper implements SiteScraper {
         while (true) {
             page++;
             if (context.firstRun() && page > MAX_PAGES_FIRST_RUN) {
-                System.out.println("  Reached max pages (" + MAX_PAGES_FIRST_RUN + ") for first run, stopping");
+                if (VERBOSE_LOGS) System.out.println("  Reached max pages (" + MAX_PAGES_FIRST_RUN + ") for first run, stopping");
                 break;
             }
             if (!context.firstRun() && page > MAX_PAGES_NORMAL) {
-                System.out.println("  Reached max pages (" + MAX_PAGES_NORMAL + "), stopping");
+                if (VERBOSE_LOGS) System.out.println("  Reached max pages (" + MAX_PAGES_NORMAL + "), stopping");
                 break;
             }
             String url = baseUrl + (page > 1 ? "&page=" + page : "");
@@ -59,7 +60,7 @@ public final class NationalMuseumsUkScraper implements SiteScraper {
 
             String signature = pageSignature(doc);
             if (!signature.isBlank() && !pageSignatures.add(signature)) {
-                System.out.println("  Page " + page + ": repeated content, stopping");
+                if (VERBOSE_LOGS) System.out.println("  Page " + page + ": repeated content, stopping");
                 break;
             }
 
@@ -124,7 +125,7 @@ public final class NationalMuseumsUkScraper implements SiteScraper {
                     if (context.seenJobIds().contains(id)) {
                         consecutiveSeen++;
                         if (consecutiveSeen >= CONSECUTIVE_SEEN_THRESHOLD) {
-                            System.out.println("  Page " + page + ": reached " + CONSECUTIVE_SEEN_THRESHOLD + " consecutive seen jobs, stopping");
+                            if (VERBOSE_LOGS) System.out.println("  Page " + page + ": reached " + CONSECUTIVE_SEEN_THRESHOLD + " consecutive seen jobs, stopping");
                             return jobs;
                         }
                     } else {
@@ -137,9 +138,9 @@ public final class NationalMuseumsUkScraper implements SiteScraper {
                 }
             }
 
-            System.out.println("  Page " + page + ": " + jobs.size() + " matching jobs so far");
+            if (VERBOSE_LOGS) System.out.println("  Page " + page + ": " + jobs.size() + " matching jobs so far");
             if (tooOld) {
-                System.out.println("  Reached jobs older than " + MAX_AGE_MONTHS + " months, stopping");
+                if (VERBOSE_LOGS) System.out.println("  Reached jobs older than " + MAX_AGE_MONTHS + " months, stopping");
                 break;
             }
             // Don't rely on "next" link detection for first run; some pages omit it or it changes.

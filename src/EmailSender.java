@@ -63,7 +63,9 @@ public class EmailSender {
             System.out.println("✅ Email sent successfully to " + toEmail);
         } else {
             System.err.println("❌ Failed to send email: " + response.statusCode());
-            System.err.println(response.body());
+            String body = response.body() == null ? "" : response.body().replaceAll("\\s+", " ").trim();
+            if (body.length() > 500) body = body.substring(0, 500) + "...";
+            if (!body.isEmpty()) System.err.println("Email API response: " + body);
         }
     }
     
